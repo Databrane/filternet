@@ -54,7 +54,7 @@ class TestFilterNetOffline(unittest.TestCase):
         self.assertEqual(APP_NAME, "FilterNet")
         self.assertEqual(BRAND, "V7lthronyx")
         self.assertEqual(AUTHOR, "Aiden Azad")
-        self.assertEqual(__version__, "2.4.1")
+        self.assertEqual(__version__, "2.5.0")
         self.assertIn("v7lthronyx1/filternet", REPO_URL)
 
     def test_no_comments_in_code_or_configs(self):
@@ -427,6 +427,46 @@ class TestFilterNetOffline(unittest.TestCase):
         self.assertIn("All 6 tested Fastly POPs stalled", v6_tips)
         self.assertIn("9.9.9.9", v6_tips)
         self.assertNotIn("healthy POP: .", v6_tips)
+
+    def test_irancell_aggressive_dpi_modes_and_antifrag(self):
+        from filternet.dpi import build_client_hello, mixed_case_sni
+        self.assertEqual(mixed_case_sni("x.com"), "X.CoM")
+        padded = build_client_hello("x.com", pad_before_sni=3500)
+        self.assertGreaterEqual(padded.find(b"x.com"), 3500)
+        irancell_probe = {
+            "root_cause": {"verdict": "ISP_CORE_FILTERING_CONFIRMED"},
+            "dns": {
+                "udp53_8844_x": {"ok": True, "ips": ["10.10.34.35"]},
+                "tcp53_1111_x": {"ok": True, "ips": ["172.66.0.227"]},
+            },
+            "protocols": {
+                "portquiz_443": {"ok": True},
+                "doh_ip_1111": {"ok": False},
+                "doh_domain_cf": {"ok": False},
+                "quic_cf_443": {"ok": False},
+                "doq_adguard_853": {"ok": False},
+            },
+            "dpi": {
+                "cloudflare_tls": {"ok": True, "outcome": "TLS_SERVER_HELLO"},
+                "cf_clean_rec_split_2": {"ok": False, "outcome": "TCP_RST_INJECTED"},
+                "x_normal": {"ok": False, "outcome": "RAW_HTTP_HTTP/1.1 302 found"},
+                "x_split_2b": {"ok": True, "outcome": "TLS_SERVER_HELLO"},
+                "x_split_5b": {"ok": True, "outcome": "TLS_SERVER_HELLO"},
+                "x_rec_hdr_split": {"ok": True, "outcome": "TLS_SERVER_HELLO"},
+                "x_rec_split_2": {"ok": False, "outcome": "TCP_RST_INJECTED"},
+                "x_sni_mixed_case": {"ok": True, "outcome": "TLS_SERVER_HELLO"},
+                "synthetic_hetzner_404": {"ok": False, "outcome": "RAW_HTTP_HTTP/1.1 302 found"},
+                "synthetic_hetzner_ctrl": {"ok": True, "outcome": "TLS_SERVER_HELLO"},
+            },
+            "fastly": {
+                "146.75.118.132_full": {"bytes": 0, "stalled": True},
+                "151.101.2.132_full": {"bytes": 524288, "stalled": False},
+            },
+        }
+        tips = " ".join(summarize_findings(probe_rep=irancell_probe))
+        self.assertIn("Anti-Fragmentation RST trap", tips)
+        self.assertIn("tlshello,1-5,5-15", tips)
+        self.assertIn("Case-sensitive SNI filter", tips)
 
 
 if __name__ == "__main__":

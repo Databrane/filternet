@@ -31,7 +31,7 @@ func main() {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 65*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 105*time.Second)
 	defer cancel()
 
 	opts := filternet.Options{
@@ -72,5 +72,11 @@ func main() {
 	}
 	fmt.Printf(" (p50 %.1f ms | %s)\n", rep.Speedtest.ForeignTier.MedianMs, rep.Speedtest.International.Provider)
 	fmt.Printf("Evasion / Stack  : %s (%s)\n", strings.Join(rep.Summary.RecommendedProtocols, ", "), rep.Summary.RecommendedFragment)
+	if len(rep.Summary.DPIFingerprint) > 0 {
+		fmt.Printf("DPI Fingerprint  : %s\n", strings.Join(rep.Summary.DPIFingerprint, ", "))
+	}
+	if len(rep.Summary.WorkingEvasions) > 0 {
+		fmt.Printf("Working Evasions : %s\n", strings.Join(rep.Summary.WorkingEvasions, ", "))
+	}
 	fmt.Printf("HTML Report Path : %s\n", rep.HTMLPath)
 }

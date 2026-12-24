@@ -249,7 +249,10 @@ def print_probe_summary(rep, pal=None, redact=False):
     print(f"  HTTP 80 Blockpage (404)    : {d['http_nsv2_404']['block_sig'] or d['http_nsv2_404']['status'] or d['http_nsv2_404']['error']}")
     print(f"  x.com normal / ech_grease  : {d['x_normal']['outcome']} / {d['x_ech_grease']['outcome']}")
     x5 = d.get("x_rec_split_5", {"outcome": "n/a"})
-    print(f"  x.com split_2b/rec2/rec5   : {d['x_split_2b']['outcome']} / {d['x_rec_split_2']['outcome']} / {x5['outcome']}")
+    print(f"  x.com split_2b/5b/hdr      : {d['x_split_2b']['outcome']} / {d.get('x_split_5b', {}).get('outcome', 'n/a')} / {d.get('x_rec_hdr_split', {}).get('outcome', 'n/a')}")
+    print(f"  x.com rec2/rec5/rec10      : {d['x_rec_split_2']['outcome']} / {x5['outcome']} / {d.get('x_rec_split_10', {}).get('outcome', 'n/a')}")
+    print(f"  x.com mixedCase / Reality  : {d.get('x_sni_mixed_case', {}).get('outcome', 'n/a')} / {d.get('x_clean_sni_reality', {}).get('outcome', 'n/a')}")
+    print(f"  cf.com rec_split_2 trap    : {d.get('cf_clean_rec_split_2', {}).get('outcome', 'n/a')}")
     print(f"  DO Spaces normal / split_2b: {d['do_spaces_normal']['outcome']} / {d['do_spaces_split_2b']['outcome']}")
     print(f"  cloudflare.com TLS / HTTPS : {d['cloudflare_tls']['outcome']} / HTTP {d['cloudflare_https'].get('status') or d['cloudflare_https'].get('error')}")
 
@@ -356,13 +359,28 @@ def summarize_findings(doc_rep=None, probe_rep=None):
         if p.get("quic_cf_443") and not p["quic_cf_443"].get("ok") and not p.get("doq_adguard_853", {}).get("ok") and p.get("portquiz_443", {}).get("ok"):
             tips.append("QUIC/DoQ UDP traffic (ports 443 & 853) is dropped while TCP/443 is open; prefer TCP Reality/XHTTP with TLS Fragment over UDP VPN.")
         d = probe_rep["dpi"]
+        anti_frag = (
+            (d.get("cloudflare_tls", {}).get("ok") and d.get("cf_clean_rec_split_2", {}).get("outcome") == "TCP_RST_INJECTED")
+            or (
+                (d.get("x_rec_split_2", {}).get("outcome") == "TCP_RST_INJECTED" or d.get("x_rec_split_5", {}).get("outcome") == "TCP_RST_INJECTED")
+                and (d.get("x_split_5b", {}).get("ok") or d.get("x_rec_hdr_split", {}).get("ok") or d.get("x_split_2b", {}).get("ok"))
+            )
+        )
+        if anti_frag:
+            tips.append("Anti-Fragmentation RST trap detected on Cloudflare CDN: classic rec_split_2/5 fails with forged RST; use sub-5B TLS header split (tlshello,1-5,5-15 / split_5b / rec_hdr_split) or VLESS Reality XHTTP.")
+        if (not d["x_normal"]["ok"] and d.get("x_sni_mixed_case", {}).get("ok")) or (not d.get("do_spaces_normal", {}).get("ok", True) and d.get("do_spaces_sni_mixed", {}).get("ok")):
+            tips.append("Case-sensitive SNI filter detected: mixed-case SNI (sni_upper_mixed) bypassed inline HTTP 302 interception.")
         if any(isinstance(v, dict) and str(v.get("outcome", "")).startswith("RAW_HTTP_") for v in d.values()):
-            tips.append("DPI middlebox is injecting inline HTTP 302 redirects directly inside TLS/443 streams; use split_2b (tlshello,2-10,1-3) or TCP Reality.")
-        if not d["x_normal"]["ok"] and d["x_split_2b"]["ok"]:
+            tips.append("DPI middlebox is injecting inline HTTP 302 redirects directly inside TLS/443 streams; use sub-5B TLS header split (tlshello,1-5,5-15) or TCP Reality.")
+        if not d["x_normal"]["ok"] and (d.get("x_rec_hdr_split", {}).get("ok") or d.get("x_split_5b", {}).get("ok")):
+            tips.append("Aggressive sub-5B TLS header split (split_5b / rec_hdr_split) bypassed SNI filtering cleanly.")
+        elif not d["x_normal"]["ok"] and d["x_split_2b"]["ok"]:
             tips.append("Your ISP blocks sites by reading the domain name (SNI), and 2-byte splitting (split_2b) bypasses it.")
         elif not d["x_normal"]["ok"] and (d.get("x_rec_split_2", {}).get("ok") or d.get("x_rec_split_5", {}).get("ok")):
             tips.append("Your ISP blocks sites by reading the domain name (SNI); TLS record fragmentation (rec_split_2/5) bypasses it.")
-        if not d["synthetic_hetzner_404"]["ok"] and d["synthetic_hetzner_ctrl"]["ok"]:
+        syn_h = d["synthetic_hetzner_404"]
+        syn_active = syn_h.get("outcome") == "TCP_RST_INJECTED" or str(syn_h.get("outcome", "")).startswith("RAW_HTTP_")
+        if not syn_h["ok"] and d["synthetic_hetzner_ctrl"]["ok"] and (syn_active or not d["x_normal"]["ok"]):
             tips.append("Confirmed mid-path keyword filtering: even non-existent domains sent to a clean server were cut.")
         f = probe_rep["fastly"]
         full_keys = ("151.101.18.132_full", "151.101.130.132_full", "151.101.66.132_full", "146.75.118.132_full", "151.101.2.132_full", "151.101.194.132_full")

@@ -299,6 +299,8 @@ func RunDNSChecks(ctx context.Context, pn *ProbeNet, extra ...DNSProbeSpec) map[
 		{"udp53_8844_https_rr", "8.8.4.4", 53, "udp", "cloudflare.com", 65},
 		{"udp53_1111_x", "1.1.1.1", 53, "udp", "x.com", 1},
 		{"tcp53_1111_x", "1.1.1.1", 53, "tcp", "x.com", 1},
+		{"tcp53_8888_x", "8.8.8.8", 53, "tcp", "x.com", 1},
+		{"tcp53_9999_x", "9.9.9.9", 53, "tcp", "x.com", 1},
 		{"udp5353_opendns_x", "208.67.222.222", 5353, "udp", "x.com", 1},
 		{"tcp5353_opendns_x", "208.67.222.222", 5353, "tcp", "x.com", 1},
 	}
@@ -328,13 +330,16 @@ func RunDNSChecks(ctx context.Context, pn *ProbeNet, extra ...DNSProbeSpec) map[
 		})
 	}
 	out := make(map[string]DNSResult, len(specs))
+	sem := make(chan struct{}, 4)
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	for _, s := range specs {
 		wg.Add(1)
 		go func(sc spec) {
 			defer wg.Done()
-			r := QueryDNSRaw(ctx, pn, sc.server, sc.domain, sc.qtype, sc.port, sc.proto, 2200*time.Millisecond)
+			sem <- struct{}{}
+			r := QueryDNSRaw(ctx, pn, sc.server, sc.domain, sc.qtype, sc.port, sc.proto, 3500*time.Millisecond)
+			<-sem
 			mu.Lock()
 			out[sc.key] = r
 			mu.Unlock()

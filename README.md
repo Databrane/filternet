@@ -1,8 +1,8 @@
-# FilterNet v2.1 (فیلترنت)
+# FilterNet v2.5 (فیلترنت)
 
-**Bilingual ISP Censorship Diagnostics (`Python` + Zero-Dependency `Go` Engine), Domestic vs International Speedtest, HTML Forensic Reports & Adaptive VPN Suite**
+**Bilingual ISP Censorship Diagnostics (`Python` + Zero-Dependency `Go` Engine), Aggressive Anti-DPI Evasion Suite, Educational Bypass Playbook, Speedtest & HTML Forensic Reports**
 
-**نسخه ۲.۱ ابزار فیلترنت: موتور مستقل Go با خروجی گزارش HTML تعاملی (آماده اتصال تک‌تابعی به هسته هیدیفای)، تست سرعت داخلی در برابر بین‌المللی و ممیزی کامل شبکه**
+**نسخه ۲.۵ ابزار فیلترنت: موتور مستقل Go با تشخیص هوشمند تله ضدفرگمنت و فیلتر حساس به حروف، تست‌های تهاجمی دورزدن DPI، راهنمای آموزشی و گزارش HTML تعاملی**
 
 Built by **Aiden Azad** — **[V7lthronyx](https://github.com/v7lthronyx1)**
 
@@ -14,9 +14,15 @@ Built by **Aiden Azad** — **[V7lthronyx](https://github.com/v7lthronyx1)**
 
 ## English Guide
 
-### What Is New in FilterNet v2.1.0?
+### What Is New in FilterNet v2.5.0?
 
-1. **Zero-Dependency Pure-Go Engine (`pkg/filternet`) + Standalone Go CLI (`cmd/filternet-go`):**
+1. **Aggressive Anti-DPI Fingerprinting & Counter-Evasion Suite (`split_5b`, `rec_hdr_split`, `rec_split_10`, `sni_upper_mixed`, `pad_before_sni`, `clean_sni_reality`):**
+   Detects operator **Anti-Fragmentation RST Traps** on Cloudflare CDNs (where classic `rec_split_2/5` fails with forged `TCP RST` even on clean domains) and automatically switches to proven sub-5B TLS header splits (`tlshello,1-5,5-15`), TLS header record splits (`2B+3B`), 10-record micro-splits, or mixed-case SNI normalization bypasses.
+2. **Bilingual Educational Bypass Playbook (`AggressivePlaybookFA/EN` & HTML Card):**
+   Explains why each censorship layer triggered (`DPIFingerprint`), compares `WorkingEvasions` vs `BlockedEvasions`, verifies multi-resolver clean `TCP/53` bootstrap (`1.1.1.1`, `8.8.8.8`, `9.9.9.9`) when all DoH/DoT/QUIC fail, and prints a copy-ready Hiddify/Xray stack snippet.
+3. **Mobile-Radio Reliability Fixes (`AS44244` 4G+ Verified):**
+   Phased probe execution isolates DPI sockets from Fastly bulk transfers (eliminating false timeouts on congested cellular links), policy-route-aware gateway detection (`DetectGatewayForSource`) probes the bound `-source-ip` gateway accurately, and adaptive timeouts support `0.6–1.5 Mbps` mobile uplinks cleanly.
+4. **Zero-Dependency Pure-Go Engine (`pkg/filternet`) + Standalone CLI (`cmd/filternet-go`) & Python Suite (`filternet v2.5.0`):**
    Pure Go `1.22+` standard library engine (`CGO_ENABLED=0`, zero external dependencies) designed for both standalone diagnostics (`filternet-go -i eth0 -redact -lang fa`) and **single-call embedding inside `hiddify-core` / `sing-box` / Android `VpnService` / Flutter apps** via `filternet.RunToHTML(ctx, opts)` (with `SocketProtector` & `CustomDialContext` tunnel-bypass hooks) — while keeping the independent **FilterNet Python CLI (`v2.1.0`)** 100% standalone. See **[Hiddify / Go Core Integration Guide](docs/HIDDIFY_INTEGRATION.md)**.
 2. **Self-Contained Bilingual Offline HTML Forensic Report (`RenderHTMLBytes` / `RunToHTML`):**
    Outputs a single offline-ready HTML file with live **`فارسی / English`** toggle, **Print / Save as PDF** styling for `195.cra.ir` regulatory complaints, embedded **vector SVG speed curves**, 3-way fault attribution cards, smart protocol/fragment recommendations, and SHA-256 report digest.

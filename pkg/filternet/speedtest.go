@@ -576,7 +576,7 @@ func RunSpeedtestComparisonWithRegion(ctx context.Context, pn *ProbeNet, rc *Reg
 		rc = DefaultGlobalRegionConfig()
 	}
 	rep := SpeedtestReport{}
-	gw := DetectDefaultGateway()
+	gw := DetectGatewayForSource(pn.SourceIP)
 	if gw == "" {
 		gw = "127.0.0.1"
 	}

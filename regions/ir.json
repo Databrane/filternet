@@ -83,7 +83,9 @@
     "nsv1",
     "nsv2",
     "mainpolicy",
-    "peyvandha"
+    "peyvandha",
+    "<title>zmn</title>",
+    "10.10.34.35"
   ],
   "sinkhole_prefixes": [
     "10.10.34."

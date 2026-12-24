@@ -111,8 +111,12 @@ func buildHTMLViewData(rep *Report) htmlViewData {
 
 	dpiOrder := []string{
 		"synthetic_hetzner_404", "synthetic_vultr_404", "synthetic_hetzner_ctrl",
-		"x_normal", "x_ech_grease", "x_split_2b", "x_rec_split_2", "x_rec_split_5",
-		"do_spaces_normal", "do_spaces_split_2b", "do_spaces_rec_split_2", "cloudflare_tls",
+		"x_normal", "x_ech_grease", "cf_clean_rec_split_2",
+		"x_split_5b", "x_rec_hdr_split", "x_split_2b", "x_rec_split_10",
+		"x_sni_mixed_case", "x_pad_before_sni", "x_clean_sni_reality",
+		"x_rec_split_2", "x_rec_split_5",
+		"do_spaces_normal", "do_spaces_split_2b", "do_spaces_rec_split_2",
+		"do_spaces_rec_hdr_split", "do_spaces_sni_mixed", "cloudflare_tls",
 	}
 	var dpiRows []htmlRow
 	for _, k := range dpiOrder {
@@ -543,6 +547,44 @@ body {
   font-size: 13px;
   font-weight: 700;
 }
+.pill-ok {
+  background: #064E3B;
+  border: 1px solid #10B981;
+  color: #A7F3D0;
+  padding: 4px 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.pill-bad {
+  background: #7F1D1D;
+  border: 1px solid #EF4444;
+  color: #FECACA;
+  padding: 4px 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.pill-tag {
+  background: #1E293B;
+  border: 1px solid #F59E0B;
+  color: #FDE68A;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+.playbook-card {
+  background: #111827;
+  color: #F8FAFC;
+  border: 2px solid var(--line);
+  box-shadow: 5px 5px 0 #10B981;
+  padding: 16px 18px;
+  margin-bottom: 18px;
+}
+.playbook-list {
+  margin: 10px 0 0 0;
+  padding-inline-start: 20px;
+  font-size: 13.5px;
+  line-height: 1.75;
+}
 .tbl-wrap {
   overflow-x: auto;
   max-width: 100%;
@@ -716,6 +758,32 @@ th {
       {{range .Report.Summary.RecommendedProtocols}}<span class="pill mono">{{.}}</span>{{end}}
     </div>
   </div>
+
+  {{if or .Report.Summary.DPIFingerprint .Report.Summary.AggressivePlaybookFA}}
+  <div class="playbook-card">
+    <div style="font-size:16px;font-weight:900;color:#34D399;" data-fa="تحلیل تهاجمی و راهنمای آموزشی دورزدن فیلترینگ (بر پایه تست زنده همین خط)" data-en="Aggressive Anti-DPI Fingerprinting &amp; Circumvention Playbook"></div>
+    {{if .Report.Summary.DPIFingerprint}}
+    <div class="pill-row">
+      {{range .Report.Summary.DPIFingerprint}}<span class="pill-tag mono">{{.}}</span>{{end}}
+    </div>
+    {{end}}
+    {{if or .Report.Summary.WorkingEvasions .Report.Summary.BlockedEvasions}}
+    <div class="pill-row" style="margin-top:10px;">
+      {{range .Report.Summary.WorkingEvasions}}<span class="pill-ok mono">PASS: {{.}}</span>{{end}}
+      {{range .Report.Summary.BlockedEvasions}}<span class="pill-bad mono">BLOCKED: {{.}}</span>{{end}}
+    </div>
+    {{end}}
+    <ol class="playbook-list t-fa">
+      {{range .Report.Summary.AggressivePlaybookFA}}<li>{{.}}</li>{{end}}
+    </ol>
+    <ol class="playbook-list t-en" style="display:none;">
+      {{range .Report.Summary.AggressivePlaybookEN}}<li>{{.}}</li>{{end}}
+    </ol>
+    <pre class="mono" style="background:#0B0F19;border:1px solid #334155;color:#A7F3D0;padding:10px 12px;margin:12px 0 0 0;font-size:12px;overflow-x:auto;">Fragment: {{.Report.Summary.RecommendedFragment}}
+DNS: {{.Report.Summary.RecommendedDNS}}{{if .Report.Summary.CleanTCP53Servers}} (TCP/53 Bootstrap: {{range $i, $s := .Report.Summary.CleanTCP53Servers}}{{if $i}}, {{end}}{{$s}}{{end}}){{end}}
+Stack: {{range $i, $p := .Report.Summary.RecommendedProtocols}}{{if $i}} | {{end}}{{$p}}{{end}}</pre>
+  </div>
+  {{end}}
 
   <div class="grid-2">
     <div class="card" style="margin-bottom:0;">

@@ -1,6 +1,7 @@
 package filternet
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -100,7 +101,7 @@ func TestMetadataAndBranding(t *testing.T) {
 	if Author != "Aiden Azad" {
 		t.Fatalf("unexpected Author: %s", Author)
 	}
-	if Version != "2.4.1" {
+	if Version != "2.5.0" {
 		t.Fatalf("unexpected Version: %s", Version)
 	}
 	if RepoURL != "https://github.com/v7lthronyx1/filternet" {
@@ -709,5 +710,149 @@ func TestUnknownRegion404FastFallbackAndCache(t *testing.T) {
 	})
 	if src2 != "fallback_global_cache" || !rc2.Fallback || rc2.Region != "zz" || hits.Load() != 1 {
 		t.Fatalf("expected cached fallback without extra HTTP hit: src=%q fallback=%v region=%q hits=%d", src2, rc2.Fallback, rc2.Region, hits.Load())
+	}
+}
+
+func TestAggressiveDPIModesAndPlaybook(t *testing.T) {
+	hsPad := BuildClientHelloAdvanced("x.com", false, 3500, 0, false, nil, nil, false)
+	if idx := strings.Index(string(hsPad), "x.com"); idx < 3500 {
+		t.Fatalf("expected padBeforeSNI to push SNI past 3500 bytes, got idx=%d", idx)
+	}
+	if got := mixedCaseSNI("x.com"); got != "X.CoM" {
+		t.Fatalf("mixedCaseSNI(\"x.com\") = %q, want X.CoM", got)
+	}
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer ln.Close()
+	_, portStr, _ := net.SplitHostPort(ln.Addr().String())
+	port, _ := strconv.Atoi(portStr)
+
+	doneCh := make(chan struct{})
+	go func() {
+		defer close(doneCh)
+		for i := 0; i < 6; i++ {
+			c, aErr := ln.Accept()
+			if aErr != nil {
+				return
+			}
+			var acc []byte
+			buf := make([]byte, 8192)
+			for {
+				wait := 2 * time.Second
+				if len(acc) >= 40 && (bytes.Contains(acc, []byte("x.com")) || bytes.Contains(acc, []byte("X.CoM")) || bytes.Contains(acc, []byte("cloudflare.com"))) {
+					wait = 80 * time.Millisecond
+				}
+				_ = c.SetReadDeadline(time.Now().Add(wait))
+				n, rErr := c.Read(buf)
+				if n > 0 {
+					acc = append(acc, buf[:n]...)
+				}
+				if rErr != nil {
+					break
+				}
+			}
+			if len(acc) > 0 {
+				_, _ = c.Write([]byte{0x16, 0x03, 0x03, 0x00, 0x05, 0x02, 0x00, 0x00, 0x01, 0x00})
+			}
+			_ = c.Close()
+		}
+	}()
+
+	pn, err := NewProbeNet("", "127.0.0.1", nil, nil)
+	if err != nil {
+		t.Fatalf("NewProbeNet: %v", err)
+	}
+	ctx := context.Background()
+	for _, mode := range []string{"split_5b", "rec_hdr_split", "rec_split_10", "sni_upper_mixed", "pad_before_sni", "clean_sni_reality"} {
+		res := RawTLSProbe(ctx, pn, "127.0.0.1", "x.com", mode, port, 3*time.Second)
+		if !res.OK || res.Outcome != "TLS_SERVER_HELLO" {
+			t.Fatalf("RawTLSProbe mode %q failed against mock TLS: %+v", mode, res)
+		}
+	}
+	<-doneCh
+
+	rep := &Report{
+		App:     AppName,
+		Brand:   Brand,
+		Author:  Author,
+		Version: Version,
+		RepoURL: RepoURL,
+		Lang:    "fa",
+		DNS: map[string]DNSResult{
+			"udp53_8844_x": {OK: true, IPs: []string{"10.10.34.35"}, Verdict: "SINKHOLE (10.10.34.35)"},
+			"tcp53_1111_x": {OK: true, IPs: []string{"172.66.0.227"}, Verdict: "OK (172.66.0.227)"},
+			"tcp53_8888_x": {OK: true, IPs: []string{"172.66.0.227"}, Verdict: "OK (172.66.0.227)"},
+		},
+		Protocols: ProtocolSuite{
+			PortQuiz443:   PortCheckResult{OK: true},
+			PortQuiz2083:  PortCheckResult{OK: true},
+			PortQuiz8443:  PortCheckResult{OK: true},
+			PortQuiz51820: PortCheckResult{OK: true},
+		},
+		DPI: map[string]TLSResult{
+			"cloudflare_tls":        {OK: true, Outcome: "TLS_SERVER_HELLO"},
+			"cf_clean_rec_split_2":  {OK: false, Outcome: "TCP_RST_INJECTED"},
+			"x_normal":              {OK: false, Outcome: "RAW_HTTP_HTTP/1.1 302 found"},
+			"x_rec_split_2":         {OK: false, Outcome: "TCP_RST_INJECTED"},
+			"x_split_5b":            {OK: true, Outcome: "TLS_SERVER_HELLO"},
+			"x_rec_hdr_split":       {OK: true, Outcome: "TLS_SERVER_HELLO"},
+			"x_rec_split_10":        {OK: true, Outcome: "TLS_SERVER_HELLO"},
+			"x_sni_mixed_case":      {OK: true, Outcome: "TLS_SERVER_HELLO"},
+			"x_clean_sni_reality":   {OK: true, Outcome: "TLS_SERVER_HELLO"},
+			"do_spaces_normal":      {OK: false, Outcome: "RAW_HTTP_HTTP/1.1 302 found"},
+			"do_spaces_sni_mixed":   {OK: true, Outcome: "TLS_SERVER_HELLO"},
+			"synthetic_hetzner_404": {OK: false, Outcome: "RAW_HTTP_HTTP/1.1 302 found"},
+			"synthetic_hetzner_ctrl": {OK: true, Outcome: "TLS_SERVER_HELLO"},
+		},
+		HTTPBlock: HTTPBlockResult{OK: true, Status: 302, BlockSig: "ISP_HTTP_BLOCKPAGE_ZMN"},
+	}
+	sum := BuildDiagnosisSummary(rep)
+	rep.Summary = sum
+	if !sum.AntiFragTrapDetected || !sum.CaseSensitiveSNIFilter || sum.RecommendedFragment != "tlshello,1-5,5-15" {
+		t.Fatalf("unexpected aggressive summary flags: %+v", sum)
+	}
+	if len(sum.AggressivePlaybookFA) == 0 || len(sum.AggressivePlaybookEN) == 0 || len(sum.DPIFingerprint) == 0 {
+		t.Fatalf("expected non-empty playbook and fingerprint: %+v", sum)
+	}
+	htmlBytes, err := RenderHTMLBytes(rep)
+	if err != nil {
+		t.Fatalf("RenderHTMLBytes: %v", err)
+	}
+	htmlStr := string(htmlBytes)
+	if !strings.Contains(htmlStr, "ANTI_FRAG_RST_TRAP_ON_CDN") || !strings.Contains(htmlStr, "CASE_SENSITIVE_SNI_DPI") {
+		t.Fatalf("expected aggressive fingerprint badges in rendered HTML")
+	}
+
+	cleanVPNRep := &Report{
+		DNS: map[string]DNSResult{
+			"local_stub_https_rr": {OK: true, Verdict: "OK (HTTPS_RR=1)"},
+			"udp53_8844_https_rr": {OK: true, Verdict: "STRIPPED (HTTPS_RR=0)"},
+			"udp53_8844_x":        {OK: true, IPs: []string{"172.66.0.227"}, Verdict: "OK (172.66.0.227)"},
+		},
+		Protocols: ProtocolSuite{
+			PortQuiz443:     PortCheckResult{OK: true},
+			PortQuiz2083:    PortCheckResult{OK: true},
+			PortQuiz8443:    PortCheckResult{OK: true},
+			PortQuiz51820:   PortCheckResult{OK: true},
+			DoTAdGuard:      DoTCheckResult{TCP: true, TLSOK: true},
+			DoQAdGuard853:   QUICCheckResult{OK: true, Bytes: 136},
+			QUICCF443:       QUICCheckResult{OK: true, Bytes: 1200},
+			DoHIP1111:       DoHCheckResult{OK: true, HTTPCode: 200},
+			DoHDomainCF:     DoHCheckResult{OK: true, HTTPCode: 200},
+		},
+		DPI: map[string]TLSResult{
+			"synthetic_hetzner_404":  {OK: false, Outcome: "EOF_CLOSE"},
+			"synthetic_vultr_404":    {OK: false, Outcome: "TLS_TIMEOUT"},
+			"synthetic_hetzner_ctrl": {OK: true, Outcome: "TLS_SERVER_HELLO"},
+			"x_normal":               {OK: true, Outcome: "TLS_SERVER_HELLO"},
+			"do_spaces_normal":       {OK: true, Outcome: "TLS_SERVER_HELLO"},
+		},
+	}
+	cleanSum := BuildDiagnosisSummary(cleanVPNRep)
+	if cleanSum.RootCauseVerdict != "CLEAN_UNFILTERED_CONNECTION" || cleanSum.HealthScore != 100 || cleanSum.SNIResetConfirmed || cleanSum.HTTPSRRStripped {
+		t.Fatalf("expected clean verdict without false positive on clean VPN, got: %+v", cleanSum)
 	}
 }

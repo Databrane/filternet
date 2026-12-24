@@ -106,6 +106,7 @@ func ProbeFastlyDebianFull(ctx context.Context, pn *ProbeNet, ip string, timeout
 
 func RunFastlyChecks(ctx context.Context, pn *ProbeNet) map[string]FastlyResult {
 	out := make(map[string]FastlyResult, 10)
+	sem := make(chan struct{}, 2)
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 
@@ -135,7 +136,9 @@ func RunFastlyChecks(ctx context.Context, pn *ProbeNet) map[string]FastlyResult 
 		wg.Add(1)
 		go func(k, ip, rng string) {
 			defer wg.Done()
-			res := ProbeFastlyDebianRange(ctx, pn, ip, rng, 6*time.Second)
+			sem <- struct{}{}
+			res := ProbeFastlyDebianRange(ctx, pn, ip, rng, 7*time.Second)
+			<-sem
 			mu.Lock()
 			out[k] = res
 			mu.Unlock()
@@ -145,7 +148,9 @@ func RunFastlyChecks(ctx context.Context, pn *ProbeNet) map[string]FastlyResult 
 		wg.Add(1)
 		go func(k, ip string) {
 			defer wg.Done()
-			res := ProbeFastlyDebianFull(ctx, pn, ip, 8*time.Second)
+			sem <- struct{}{}
+			res := ProbeFastlyDebianFull(ctx, pn, ip, 14*time.Second)
+			<-sem
 			mu.Lock()
 			out[k] = res
 			mu.Unlock()
@@ -171,13 +176,16 @@ func RunCloudChecks(ctx context.Context, pn *ProbeNet) map[string]TLSResult {
 		{"Microsoft-150.171.109.71", "150.171.109.71", "microsoft.com"},
 	}
 	out := make(map[string]TLSResult, len(targets))
+	sem := make(chan struct{}, 4)
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	for _, t := range targets {
 		wg.Add(1)
 		go func(label, ip, sni string) {
 			defer wg.Done()
-			res := RawTLSProbe(ctx, pn, ip, sni, "normal", 443, 3*time.Second)
+			sem <- struct{}{}
+			res := RawTLSProbe(ctx, pn, ip, sni, "normal", 443, 4500*time.Millisecond)
+			<-sem
 			mu.Lock()
 			out[label] = res
 			mu.Unlock()

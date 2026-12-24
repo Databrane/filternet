@@ -11,6 +11,8 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -433,6 +435,23 @@ func DetectActiveInterfaces() []string {
 		}
 	}
 	return out
+}
+
+func DetectGatewayForSource(srcIP net.IP) string {
+	if srcIP != nil && runtime.GOOS == "linux" {
+		out, err := exec.Command("ip", "-4", "route", "get", "1.1.1.1", "from", srcIP.String()).Output()
+		if err == nil {
+			fields := strings.Fields(string(out))
+			for i := 0; i < len(fields)-1; i++ {
+				if fields[i] == "via" {
+					if gw := net.ParseIP(fields[i+1]); gw != nil && gw.To4() != nil {
+						return gw.To4().String()
+					}
+				}
+			}
+		}
+	}
+	return DetectDefaultGateway()
 }
 
 func DetectDefaultGateway() string {

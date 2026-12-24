@@ -19,7 +19,7 @@ const (
 	AppName = "FilterNet"
 	Brand   = "V7lthronyx"
 	Author  = "Aiden Azad"
-	Version = "2.4.1"
+	Version = "2.5.0"
 	RepoURL = "https://github.com/v7lthronyx1/filternet"
 )
 
@@ -149,43 +149,42 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 		Redacted:           opts.RedactIP,
 	}
 
-	emitProgress(opts, "probes", 12, "Running DNS, QUIC/DoQ, DPI, Fastly and Cloud diagnostics")
+	emitProgress(opts, "probes", 12, "Running DNS and encrypted transport diagnostics")
 
-	var wg sync.WaitGroup
-	wg.Add(5)
-
+	var wg1 sync.WaitGroup
+	wg1.Add(2)
 	go func() {
-		defer wg.Done()
+		defer wg1.Done()
 		rep.DNS = RunDNSChecks(ctx, pn, rc.ExtraDNSProbes...)
 	}()
-
 	go func() {
-		defer wg.Done()
+		defer wg1.Done()
 		rep.Protocols = RunProtocolChecks(ctx, pn)
 	}()
+	wg1.Wait()
 
-	go func() {
-		defer wg.Done()
-		dpiMap, httpBlk, cfHTTPS := RunDPIChecksWithRegion(ctx, pn, rc)
-		rep.DPI = dpiMap
-		rep.HTTPBlock = httpBlk
-		rep.HTTPSStatus = cfHTTPS
-	}()
+	emitProgress(opts, "dpi", 30, "Running deep DPI fingerprinting and aggressive evasion matrix")
+	dpiMap, httpBlk, cfHTTPS := RunDPIChecksWithRegion(ctx, pn, rc)
+	rep.DPI = dpiMap
+	rep.HTTPBlock = httpBlk
+	rep.HTTPSStatus = cfHTTPS
 
+	emitProgress(opts, "cloud", 46, "Testing Fastly POP stall thresholds and cloud reachability")
+	var wg2 sync.WaitGroup
+	wg2.Add(2)
 	go func() {
-		defer wg.Done()
+		defer wg2.Done()
 		rep.Fastly = RunFastlyChecks(ctx, pn)
 	}()
-
 	go func() {
-		defer wg.Done()
+		defer wg2.Done()
 		if !opts.Quick {
 			rep.Cloud = RunCloudChecks(ctx, pn)
 		}
 	}()
+	wg2.Wait()
 
-	wg.Wait()
-	emitProgress(opts, "speedtest", 55, "Benchmarking Domestic vs International latency and throughput")
+	emitProgress(opts, "speedtest", 62, "Benchmarking Domestic vs International latency and throughput")
 
 	if !opts.SkipSpeedtest {
 		rep.Speedtest = RunSpeedtestComparisonWithRegion(ctx, pn, rc, stDur, opts.RedactIP)
